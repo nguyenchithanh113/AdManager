@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using System;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using SDKPro.Core.Ads;
@@ -12,20 +13,95 @@ namespace SDKPro.Core.Mmp
         [SerializeField] private MmpServiceProxy m_ServiceProxy;
 
         private IMmpService m_Service;
-        
+        private readonly Queue<Action<IMmpService>> m_PendingOperations = new();
+        private bool m_IsInitializing;
+
+        public bool IsInitialized { get; private set; }
+
         public async UniTask Init(CancellationToken token)
         {
-            m_Service = m_ServiceProxy.Get();
+            if (IsInitialized)
+            {
+                return;
+            }
 
-            await m_Service.Init();
+            if (m_IsInitializing)
+            {
+                await UniTask.WaitUntil(() => !m_IsInitializing, cancellationToken: token);
+                if (IsInitialized)
+                {
+                    return;
+                }
+            }
+
+            if (m_ServiceProxy == null)
+            {
+                throw new InvalidOperationException(
+                    "MmpManager requires an MmpServiceProxy.");
+            }
+
+            m_IsInitializing = true;
+            try
+            {
+                m_Service = m_ServiceProxy.Get();
+                if (m_Service == null)
+                {
+                    throw new InvalidOperationException(
+                        "MmpManager service proxy returned null.");
+                }
+
+                await m_Service.Init();
+                IsInitialized = true;
+                FlushPendingOperations();
+            }
+            finally
+            {
+                m_IsInitializing = false;
+            }
         }
 
-        public string GetUserID() => m_Service.GetUserID();
-        public void TrackAdEvent(AdsValue adsValue) => m_Service.TrackAdEvent(adsValue);
+        public string GetUserID() => IsInitialized && m_Service != null
+            ? m_Service.GetUserID()
+            : string.Empty;
+
+        public void TrackAdEvent(AdsValue adsValue) =>
+            ExecuteOrDefer(service => service.TrackAdEvent(adsValue));
 
         public void TrackCustomEvent(string eventKey, Dictionary<string, string> eventValues) =>
-            m_Service.TrackCustomEvent(eventKey, eventValues);
+            ExecuteOrDefer(service => service.TrackCustomEvent(eventKey, eventValues));
 
-        public void TrackTokenReceived(string token) => m_Service.TrackUninstallToken(token);
+        public void TrackTokenReceived(string token) =>
+            ExecuteOrDefer(service => service.TrackUninstallToken(token));
+
+        private void ExecuteOrDefer(Action<IMmpService> operation)
+        {
+            if (!IsInitialized || m_Service == null)
+            {
+                m_PendingOperations.Enqueue(operation);
+                return;
+            }
+
+            ExecuteSafely(operation);
+        }
+
+        private void FlushPendingOperations()
+        {
+            while (m_PendingOperations.Count > 0)
+            {
+                ExecuteSafely(m_PendingOperations.Dequeue());
+            }
+        }
+
+        private void ExecuteSafely(Action<IMmpService> operation)
+        {
+            try
+            {
+                operation(m_Service);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+            }
+        }
     }
 }
