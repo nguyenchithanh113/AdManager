@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -18,6 +18,31 @@ namespace SDKPro.Admob
         private InterstitialAd _interstitialAd;
         private RewardedAd _rewardedAd;
         private BannerView _bannerView;
+        private bool _bannerLoaded, _bannerVisible;
+
+        public override Rect BannerLayout
+        {
+            get
+            {
+                if (_bannerView == null || !_bannerLoaded || !_bannerVisible) return Rect.zero;
+                float width = _bannerView.GetWidthInPixels(), height = _bannerView.GetHeightInPixels();
+                if (width <= 0 || height <= 0) return Rect.zero;
+                // BannerView exposes measured pixel size, but no native screen-position getter.
+                // This provider creates banners at named anchors, relative to the safe area.
+                Rect area = Screen.safeArea;
+                float x = area.center.x - width * .5f, y = area.center.y - height * .5f;
+                switch (_admobConfig.bannerPosition)
+                {
+                    case AdPosition.Top: y = area.yMax - height; break;
+                    case AdPosition.Bottom: y = area.yMin; break;
+                    case AdPosition.TopLeft: x = area.xMin; y = area.yMax - height; break;
+                    case AdPosition.TopRight: x = area.xMax - width; y = area.yMax - height; break;
+                    case AdPosition.BottomLeft: x = area.xMin; y = area.yMin; break;
+                    case AdPosition.BottomRight: x = area.xMax - width; y = area.yMin; break;
+                }
+                return new Rect(x, y, width, height);
+            }
+        }
         private BannerView _mrecView;
         private AppOpenAd _appOpenAd;
 
@@ -342,7 +367,9 @@ namespace SDKPro.Admob
         {
             if (_admobConfig.shouldDestroyBannerWhenLoad)
             {
+                bool preserveHidden = _bannerView != null && !_bannerVisible;
                 CreateBanner();
+                if (preserveHidden) HideBanner();
             }
             
             if (_bannerView == null)
@@ -367,6 +394,7 @@ namespace SDKPro.Admob
         {
             if (_bannerView != null)
             {
+                _bannerVisible = true;
                 _bannerView.Show();
             }
         }
@@ -379,12 +407,15 @@ namespace SDKPro.Admob
                 return;
             }
 
-            _showBannerAfterLoad = true;
             LoadBanner(request);
+            _showBannerAfterLoad = true;
+            ShowBanner();
         }
 
         public override void HideBanner()
         {
+            _showBannerAfterLoad = false;
+            _bannerVisible = false;
             if (_bannerView != null)
             {
                 _bannerView.Hide();
@@ -393,6 +424,8 @@ namespace SDKPro.Admob
 
         public override void DestroyBanner()
         {
+            _showBannerAfterLoad = false;
+            _bannerLoaded = _bannerVisible = false;
             if (_bannerView != null)
             {
                 Debug.Log("Destroying banner view.");
@@ -408,6 +441,7 @@ namespace SDKPro.Admob
             var id = _admobConfig.bannerID;
             _bannerView = new AdManagerBannerView(id, AdSize.Banner, _admobConfig.bannerPosition);
             
+            _bannerVisible = true;
             RegisterEventHandlersBanner(_bannerView);
         }
 
@@ -421,17 +455,20 @@ namespace SDKPro.Admob
             // Raised when an ad is loaded into the banner view.
             ad.OnBannerAdLoaded += (() =>
             {
+                if (ad != _bannerView) return;
+                _bannerLoaded = true;
                 OnBannerLoadedSuccess?.Invoke(IsBannerCollapsible());
                 if (_showBannerAfterLoad)
                 {
                     _showBannerAfterLoad = false;
-                    _bannerView?.Show();
+                    ShowBanner();
                 }
                 Debug.Log("Ad Banner Loaded Success");
             });
             // Raised when an ad fails to load into the banner view.
             ad.OnBannerAdLoadFailed += (error =>
             {
+                if (ad != _bannerView) return;
                 _showBannerAfterLoad = false;
                 OnBannerLoadedFail?.Invoke(IsBannerCollapsible(), error.GetMessage());
                 Debug.Log("Ad Banner Loaded Failed with error: "+error);

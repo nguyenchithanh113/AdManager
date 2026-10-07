@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using SDKPro.Core.GDPR;
@@ -6,6 +6,24 @@ using UnityEngine;
 
 namespace SDKPro.Core.Ads
 {
+    /// <summary>Query on Unity's main thread. Visible banner bounds in screen pixels,
+    /// bottom-left origin (RectTransformUtility coordinates). Empty when hidden/unloaded.
+    /// Providers without banner-layout support may omit this optional interface.</summary>
+    public interface IBannerLayoutService
+    {
+        Rect BannerLayout { get; }
+    }
+
+    public static class BannerLayoutUtility
+    {
+        public static Rect FromTopLeft(Rect layout, float density, float screenHeight)
+        {
+            if (layout.width <= 0 || layout.height <= 0 || density <= 0) return Rect.zero;
+            return new Rect(layout.x * density, screenHeight - layout.yMax * density,
+                layout.width * density, layout.height * density);
+        }
+    }
+
     public interface IAdsService
     {
         public Action OnAdServiceInitializeFinished { get; set; }

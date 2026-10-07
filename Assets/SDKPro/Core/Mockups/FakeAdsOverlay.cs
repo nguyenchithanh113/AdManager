@@ -158,9 +158,13 @@ namespace SDKPro.Core.Mockups
             GUI.color = previousColor;
         }
 
+        // Match the actual IMGUI overlay, converted to bottom-left origin.
+        public Rect BannerLayout => _bannerVisible && _fullscreenFormat == FullscreenFormat.None
+            ? new Rect(0f, 0f, Screen.width, _bannerCollapsible ? 120f : 72f) : Rect.zero;
+
         private void DrawBanner()
         {
-            float height = _bannerCollapsible ? 120f : 72f;
+            float height = BannerLayout.height;
             Rect rect = new Rect(0f, Screen.height - height, Screen.width, height);
             string label = _bannerCollapsible
                 ? "FAKE COLLAPSIBLE BANNER - click to simulate callback"

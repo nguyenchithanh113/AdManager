@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using SDKPro.Core.Ads;
@@ -32,6 +32,18 @@ namespace SDKPro.Applovin
         private ApplovinConfig m_Config;
 
         private MaxSdkBase.AdViewConfiguration m_BannerAdViewConfiguration;
+        private bool m_BannerCreated, m_BannerLoaded, m_BannerVisible;
+
+        public override Rect BannerLayout
+        {
+            get
+            {
+                if (!m_BannerCreated || !m_BannerLoaded || !m_BannerVisible) return Rect.zero;
+                // MAX reports absolute top-left coordinates in native points/dp.
+                return BannerLayoutUtility.FromTopLeft(MaxSdk.GetBannerLayout(m_Config.bannerID),
+                    MaxSdkUtils.GetScreenDensity(), Screen.height);
+            }
+        }
         private MaxSdkBase.AdViewConfiguration m_MrecAdViewConfiguration;
         
         private Vector2 _mrecCustomPosition = new Vector2(-10000, -10000);
@@ -251,6 +263,8 @@ namespace SDKPro.Applovin
 
         private void OnBannerAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (adUnitId != m_Config.bannerID || !m_BannerCreated) return;
+            m_BannerLoaded = true;
             _bannerIsLoaded = true;
             Debug.Log("Applovin Banner ad loaded");
             
@@ -470,6 +484,9 @@ namespace SDKPro.Applovin
             if (string.IsNullOrEmpty(m_Config.bannerID)) return;
             // Banners are automatically sized to 320x50 on phones and 728x90 on tablets.
             // You may use the utility method `MaxSdkUtils.isTablet()` to help with view sizing adjustments.
+            m_BannerCreated = true;
+            m_BannerLoaded = false;
+            m_BannerVisible = true;
             MaxSdk.CreateBanner(m_Config.bannerID, m_BannerAdViewConfiguration);
             //MaxSdk.SetBannerExtraParameter(_config.bannerID, "adaptive_banner", "false");
             // Set background or background color for banners to be fully functional.
@@ -484,16 +501,21 @@ namespace SDKPro.Applovin
 
         public override void ShowBanner()
         {
+            if (!m_BannerCreated) return;
+            m_BannerVisible = true;
             MaxSdk.ShowBanner(m_Config.bannerID);
         }
 
         public override void HideBanner()
         {
+            m_BannerVisible = false;
+            if (!m_BannerCreated) return;
             MaxSdk.HideBanner(m_Config.bannerID);
         }
 
         public override void DestroyBanner()
         {
+            m_BannerCreated = m_BannerLoaded = m_BannerVisible = false;
             try
             {
                 MaxSdk.DestroyBanner(m_Config.bannerID);

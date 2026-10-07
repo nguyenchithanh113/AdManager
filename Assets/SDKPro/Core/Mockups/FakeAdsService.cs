@@ -21,6 +21,9 @@ namespace SDKPro.Core.Mockups
         private bool _showBannerAfterLoad;
         private BannerRequest _bannerRequest;
 
+        public override Rect BannerLayout => _bannerReady && _bannerVisible && _overlay != null
+            ? _overlay.BannerLayout : Rect.zero;
+
         public override string Mediation => "Fake";
 
         public override AdsServiceCapabilities Capabilities
@@ -157,6 +160,7 @@ namespace SDKPro.Core.Mockups
 
         public override void CreateBanner()
         {
+            HideBanner();
             _bannerReady = false;
         }
 
@@ -221,6 +225,7 @@ namespace SDKPro.Core.Mockups
 
         public override void HideBanner()
         {
+            _showBannerAfterLoad = false;
             if (!_bannerVisible)
             {
                 return;

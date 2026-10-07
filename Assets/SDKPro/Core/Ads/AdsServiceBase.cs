@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using SDKPro.Core.GDPR;
@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace SDKPro.Core.Ads
 {
-    public abstract class AdsServiceBase : IAdsService, IDisposable
+    public abstract class AdsServiceBase : IAdsService, IBannerLayoutService, IDisposable
     {
         public Action OnAdServiceInitializeFinished { get; set; }
         public Action OnInterLoadRequest { get; set; }
@@ -45,6 +45,8 @@ namespace SDKPro.Core.Ads
         
         public Action<AdsValue> OnAdsPaid { get; set; }
         
+        public virtual Rect BannerLayout => Rect.zero;
+
         public abstract string Mediation { get; }
         public abstract AdsServiceCapabilities Capabilities { get; }
         public bool IsGdprFlowCompleted { get; private set; }
