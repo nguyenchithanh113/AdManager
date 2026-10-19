@@ -59,38 +59,70 @@ namespace SDKPro.Core.Ads
 
         protected CancellationTokenSource m_SessionToken;
         private bool _isProviderInitialized;
+        private bool _initRequested;
+        private UniTask _initialization;
+        protected bool IsDisposed { get; private set; }
+        protected CancellationToken SessionToken => m_SessionToken?.Token ?? new CancellationToken(true);
         
         public bool IsInit { get; protected set; }
         public async UniTaskVoid ScheduleReloadInterstitial(CancellationToken token)
         {
-            if(_isScheduleReloadInter) return;
+            if (_isScheduleReloadInter || IsDisposed || token.IsCancellationRequested) return;
             _isScheduleReloadInter = true;
-
-            _interRetryAttempt = Mathf.Min(_interRetryAttempt + 1, 5);
-            float duration = Mathf.Pow(2f, _interRetryAttempt);
-
-            await UniTask.WaitForSeconds(duration, cancellationToken: token);
-            _isScheduleReloadInter = false;
-            
-            if(IsInterstitialReady()) return;
-            LoadInterstitial();
+            try
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, SessionToken);
+                _interRetryAttempt = Mathf.Min(_interRetryAttempt + 1, 5);
+                await UniTask.WaitForSeconds(Mathf.Pow(2f, _interRetryAttempt),
+                    ignoreTimeScale: true, cancellationToken: linked.Token);
+            }
+            catch (OperationCanceledException) { return; }
+            finally { _isScheduleReloadInter = false; }
+            if (!IsDisposed && !IsInterstitialReady()) LoadInterstitial();
         }
+
         public async UniTaskVoid ScheduleReloadReward(CancellationToken token)
         {
-            if(_isScheduleReloadReward) return;
+            if (_isScheduleReloadReward || IsDisposed || token.IsCancellationRequested) return;
             _isScheduleReloadReward = true;
-
-            _rewardRetryAttempt = Mathf.Min(_rewardRetryAttempt + 1, 5);
-            float duration = Mathf.Pow(2f, _rewardRetryAttempt);
-
-            await UniTask.WaitForSeconds(duration, cancellationToken: token);
-            _isScheduleReloadReward = false;
-            
-            if(IsRewardReady()) return;
-            LoadReward();
+            try
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, SessionToken);
+                _rewardRetryAttempt = Mathf.Min(_rewardRetryAttempt + 1, 5);
+                await UniTask.WaitForSeconds(Mathf.Pow(2f, _rewardRetryAttempt),
+                    ignoreTimeScale: true, cancellationToken: linked.Token);
+            }
+            catch (OperationCanceledException) { return; }
+            finally { _isScheduleReloadReward = false; }
+            if (!IsDisposed && !IsRewardReady()) LoadReward();
         }
 
-        public async UniTask Init(
+        protected async UniTaskVoid ReloadAfterDelay(Action load, float seconds = 0.5f)
+        {
+            if (IsDisposed) return;
+            try
+            {
+                await UniTask.WaitForSeconds(seconds, ignoreTimeScale: true,
+                    cancellationToken: SessionToken);
+                if (!IsDisposed) load();
+            }
+            catch (OperationCanceledException) { }
+        }
+
+        public UniTask Init(AdsLoadSetting adsLoadSetting, IGDPR defaultGdpr, CancellationToken token)
+        {
+            if (IsDisposed) throw new ObjectDisposedException(GetType().Name);
+            token.ThrowIfCancellationRequested();
+            if (adsLoadSetting == null) throw new ArgumentNullException(nameof(adsLoadSetting));
+            if (!_initRequested)
+            {
+                _initRequested = true;
+                _initialization = InitializeAsync(adsLoadSetting, defaultGdpr, token).Preserve();
+            }
+            return _initialization.AttachExternalCancellation(token);
+        }
+
+        private async UniTask InitializeAsync(
             AdsLoadSetting adsLoadSetting,
             IGDPR defaultGdpr,
             CancellationToken token)
@@ -128,6 +160,8 @@ namespace SDKPro.Core.Ads
                 await EnsureProviderInitialized(m_SessionToken.Token);
             }
             
+            token.ThrowIfCancellationRequested();
+            if (IsDisposed) throw new ObjectDisposedException(GetType().Name);
             if(adsLoadSetting.loadInter) LoadInterstitial();
             if(adsLoadSetting.loadReward) LoadReward();
             if (adsLoadSetting.loadBanner)
@@ -179,6 +213,9 @@ namespace SDKPro.Core.Ads
 
         public virtual void Dispose()
         {
+            if (IsDisposed) return;
+            IsDisposed = true;
+            _isScheduleReloadInter = _isScheduleReloadReward = false;
             if (m_SessionToken != null)
             {
                 if (!m_SessionToken.IsCancellationRequested)

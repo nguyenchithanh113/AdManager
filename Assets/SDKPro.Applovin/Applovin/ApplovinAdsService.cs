@@ -50,6 +50,7 @@ namespace SDKPro.Applovin
         private Vector2 _invalidPosition = new Vector2(-10000, -10000);
 
         private bool _isMrecLoaded;
+        private bool m_MrecCreated;
         private bool _bannerIsLoaded;
 
         private bool m_Initialized;
@@ -65,6 +66,7 @@ namespace SDKPro.Applovin
 
         void OnSdkInitialized(MaxSdkBase.SdkConfiguration sdkConfiguration)
         {
+            if (IsDisposed || m_Initialized) return;
             #region inter callback
 
             MaxSdkCallbacks.Interstitial.OnAdLoadedEvent += InterstitialOnAdLoadedEvent;
@@ -125,9 +127,54 @@ namespace SDKPro.Applovin
             #endregion
             
             m_Initialized = true;
-            OnAdServiceInitializeFinished?.Invoke();
-            
             MaxSdkCallbacks.OnSdkInitializedEvent -= OnSdkInitialized;
+            OnAdServiceInitializeFinished?.Invoke();
+        }
+
+        public override void Dispose()
+        {
+            if (IsDisposed) return;
+            base.Dispose();
+            MaxSdkCallbacks.Interstitial.OnAdLoadedEvent -= InterstitialOnAdLoadedEvent;
+            MaxSdkCallbacks.Interstitial.OnAdLoadFailedEvent -= InterstitialOnAdLoadFailedEvent;
+            MaxSdkCallbacks.Interstitial.OnAdDisplayedEvent -= InterstitialOnAdDisplayedEvent;
+            MaxSdkCallbacks.Interstitial.OnAdDisplayFailedEvent -= InterstitialOnAdDisplayFailedEvent;
+            MaxSdkCallbacks.Interstitial.OnAdClickedEvent -= InterstitialOnAdClickedEvent;
+            MaxSdkCallbacks.Interstitial.OnAdHiddenEvent -= InterstitialOnAdHiddenEvent;
+            MaxSdkCallbacks.Interstitial.OnAdRevenuePaidEvent -= InterstitialOnAdPaidEvent;
+            MaxSdkCallbacks.Rewarded.OnAdLoadedEvent -= RewardedOnAdLoadedEvent;
+            MaxSdkCallbacks.Rewarded.OnAdLoadFailedEvent -= RewardedOnAdLoadFailedEvent;
+            MaxSdkCallbacks.Rewarded.OnAdDisplayedEvent -= RewardedOnAdDisplayedEvent;
+            MaxSdkCallbacks.Rewarded.OnAdDisplayFailedEvent -= RewardedOnAdDisplayFailedEvent;
+            MaxSdkCallbacks.Rewarded.OnAdClickedEvent -= RewardedOnAdClickedEvent;
+            MaxSdkCallbacks.Rewarded.OnAdHiddenEvent -= RewardedOnAdHiddenEvent;
+            MaxSdkCallbacks.Rewarded.OnAdReceivedRewardEvent -= RewardedOnAdReceivedRewardEvent;
+            MaxSdkCallbacks.Rewarded.OnAdRevenuePaidEvent -= RewardedOnAdPaidEvent;
+            MaxSdkCallbacks.Banner.OnAdLoadedEvent -= OnBannerAdLoadedEvent;
+            MaxSdkCallbacks.Banner.OnAdLoadFailedEvent -= OnBannerAdLoadFailedEvent;
+            MaxSdkCallbacks.Banner.OnAdClickedEvent -= OnBannerAdClickedEvent;
+            MaxSdkCallbacks.Banner.OnAdExpandedEvent -= OnBannerAdExpandedEvent;
+            MaxSdkCallbacks.Banner.OnAdCollapsedEvent -= OnBannerAdCollapsedEvent;
+            MaxSdkCallbacks.Banner.OnAdRevenuePaidEvent -= BannerOnAdPaidEvent;
+            MaxSdkCallbacks.MRec.OnAdLoadedEvent -= OnMRecAdLoadedEvent;
+            MaxSdkCallbacks.MRec.OnAdLoadFailedEvent -= OnMRecAdLoadFailedEvent;
+            MaxSdkCallbacks.MRec.OnAdClickedEvent -= OnMRecAdClickedEvent;
+            MaxSdkCallbacks.MRec.OnAdExpandedEvent -= OnMRecAdExpandedEvent;
+            MaxSdkCallbacks.MRec.OnAdCollapsedEvent -= OnMRecAdCollapsedEvent;
+            MaxSdkCallbacks.MRec.OnAdRevenuePaidEvent -= MrecOnAdPaidEvent;
+            MaxSdkCallbacks.AppOpen.OnAdLoadedEvent -= OnAoaAdLoadedEvent;
+            MaxSdkCallbacks.AppOpen.OnAdLoadFailedEvent -= OnAoaAdLoadFailedEvent;
+            MaxSdkCallbacks.AppOpen.OnAdClickedEvent -= OnAoaAdClickedEvent;
+            MaxSdkCallbacks.AppOpen.OnAdDisplayedEvent -= OnAoaDisplayEvent;
+            MaxSdkCallbacks.AppOpen.OnAdDisplayFailedEvent -= OnAoaDisplayFailedEvent;
+            MaxSdkCallbacks.AppOpen.OnAdHiddenEvent -= OnAoaHiddenEvent;
+            MaxSdkCallbacks.AppOpen.OnAdRevenuePaidEvent -= AoaOnAdPaidEvent;
+            MaxSdkCallbacks.OnSdkInitializedEvent -= OnSdkInitialized;
+            if (m_BannerCreated) DestroyBanner();
+            if (m_MrecCreated) MaxSdk.DestroyMRec(m_Config.mrecID);
+            m_MrecCreated = false;
+            m_Initialized = false;
+            _isMrecLoaded = false;
         }
 
         public override void UpdateUserID(string id)
@@ -137,8 +184,12 @@ namespace SDKPro.Applovin
 
         protected override async UniTask InitInternal(CancellationToken token)
         {
+            if (MaxSdk.IsInitialized())
+            {
+                OnSdkInitialized(default);
+                return;
+            }
             MaxSdkCallbacks.OnSdkInitializedEvent += OnSdkInitialized;
-            
             MaxSdk.InitializeSdk();
 
             await UniTask.WaitUntil(() => m_Initialized, cancellationToken: token);
@@ -146,6 +197,7 @@ namespace SDKPro.Applovin
 
         private void InterstitialOnAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.interID) return;
             // Interstitial ad is ready to be shown. MaxSdk.IsInterstitialReady(interstitialAdUnitId) will now return 'true'
             _interRetryAttempt = 0;
             
@@ -155,6 +207,7 @@ namespace SDKPro.Applovin
 
         private void InterstitialOnAdLoadFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo errorInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.interID) return;
             // Interstitial ad failed to load. We recommend retrying with exponentially higher delays up to a maximum delay (in this case 64 seconds).
             ScheduleReloadInterstitial(m_SessionToken.Token).Forget();
             
@@ -164,29 +217,34 @@ namespace SDKPro.Applovin
 
         private void InterstitialOnAdDisplayedEvent(string adUnitID, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitID != m_Config.interID) return;
             OnInterDisplayed?.Invoke();
         }
 
         private void InterstitialOnAdDisplayFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo errorInfo,
             MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.interID) return;
+            ReloadAfterDelay(LoadInterstitial, 0.5f).Forget();
             OnInterDisplayedFail?.Invoke(errorInfo.Message);
-            ActionUtility.StartActionDelayRealtime(LoadInterstitial, 0.5f).Forget();
         }
 
         private void InterstitialOnAdClickedEvent(string adUnitID, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitID != m_Config.interID) return;
             OnInterClicked?.Invoke();
         }
 
         private void InterstitialOnAdHiddenEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.interID) return;
+            ReloadAfterDelay(LoadInterstitial).Forget();
             OnInterHidden?.Invoke();
-            ActionUtility.StartActionDelayRealtime(LoadInterstitial, 0.5f).Forget();
         }
         
         void InterstitialOnAdPaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.interID) return;
             OnAdsPaid?.Invoke(new AdsValue()
             {
                 adPlatform = Mediation,
@@ -200,6 +258,7 @@ namespace SDKPro.Applovin
 
         private void RewardedOnAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             // Rewarded ad is ready to be shown. MaxSdk.IsRewardedAdReady(rewardedAdUnitId) will now return 'true'
             Debug.Log("Applovin Rewarded ad loaded");
             // Reset retry attempt
@@ -209,6 +268,7 @@ namespace SDKPro.Applovin
 
         private void RewardedOnAdLoadFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo errorInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             // Rewarded ad failed to load. We recommend retrying with exponentially higher delays up to a maximum delay (in this case 64 seconds).
             ScheduleReloadReward(m_SessionToken.Token).Forget();
             
@@ -219,37 +279,43 @@ namespace SDKPro.Applovin
         private void RewardedOnAdDisplayFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo errorInfo,
             MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             // Rewarded ad failed to display. We recommend loading the next ad
-            ActionUtility.StartActionDelayRealtime(LoadReward, 0.5f).Forget();
+            ReloadAfterDelay(LoadReward, 0.5f).Forget();
             
             OnRewardDisplayedFail?.Invoke(errorInfo.Message);
         }
 
         private void RewardedOnAdDisplayedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             OnRewardDisplayed?.Invoke();
         }
 
         private void RewardedOnAdClickedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             Debug.Log("Rewarded ad clicked");
             OnRewardClicked?.Invoke();
         }
 
         private void RewardedOnAdHiddenEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
-            ActionUtility.StartActionDelayRealtime(LoadReward, 0.5f).Forget();
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
+            ReloadAfterDelay(LoadReward).Forget();
             OnRewardAdClose?.Invoke();
         }
 
         private void RewardedOnAdReceivedRewardEvent(string adUnitId, MaxSdkBase.Reward reward,
             MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             OnRewardReceive?.Invoke();
         }
         
         void RewardedOnAdPaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.rewardID) return;
             OnAdsPaid?.Invoke(new AdsValue()
             {
                 adPlatform = Mediation,
@@ -263,6 +329,7 @@ namespace SDKPro.Applovin
 
         private void OnBannerAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             if (adUnitId != m_Config.bannerID || !m_BannerCreated) return;
             m_BannerLoaded = true;
             _bannerIsLoaded = true;
@@ -273,27 +340,32 @@ namespace SDKPro.Applovin
 
         private void OnBannerAdLoadFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo errorInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             Debug.Log("Applovin Banner ad loaded Failed: "+errorInfo);
             OnBannerLoadedFail?.Invoke(false, errorInfo.Message);
         }
 
         private void OnBannerAdClickedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             OnBannerClicked?.Invoke(false);
         }
 
         private void OnBannerAdExpandedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             OnBannerDisplayed?.Invoke(false);
         }
 
         private void OnBannerAdCollapsedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             OnBannerHidden?.Invoke(false);
         }
         
         void BannerOnAdPaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.bannerID) return;
             OnAdsPaid?.Invoke(new AdsValue()
             {
                 adPlatform = Mediation,
@@ -307,18 +379,21 @@ namespace SDKPro.Applovin
 
         public void OnMRecAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.mrecID) return;
             _isMrecLoaded = true; Debug.Log("Applovin Mrec ad loaded");
             OnMrecLoadedSuccess?.Invoke();
         }
 
         public void OnMRecAdLoadFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo error)
         {
+            if (IsDisposed || adUnitId != m_Config.mrecID) return;
             Debug.Log("Applovin Mrec ad loaded Failed: "+error);
             OnMrecLoadedFail?.Invoke(error.Message);
         }
 
         public void OnMRecAdClickedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.mrecID) return;
             OnMrecClicked?.Invoke();
         }
         
@@ -329,6 +404,7 @@ namespace SDKPro.Applovin
         
         void MrecOnAdPaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.mrecID) return;
             OnAdsPaid?.Invoke(new AdsValue()
             {
                 adPlatform = Mediation,
@@ -342,41 +418,48 @@ namespace SDKPro.Applovin
 
         public void OnAoaAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
             Debug.Log("Applovin Aoa ad loaded");
             OnAOALoadedSuccess?.Invoke();
         }
 
         public void OnAoaAdLoadFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo error)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
             Debug.Log("Applovin Rewarded ad loaded Failed: " + error);
-            ActionUtility.StartActionDelayRealtime(LoadAOA, 7f).Forget();
+            ReloadAfterDelay(LoadAOA, 7f).Forget();
             OnAOALoadedFail?.Invoke(error.Message);
         }
 
         public void OnAoaAdClickedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
             OnAOAClicked?.Invoke();
         }
 
         private void OnAoaHiddenEvent(string adUnitId, MaxSdkBase.AdInfo arg2)
         {
-            ActionUtility.StartActionOnMainThread(LoadAOA).Forget();
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
+            ReloadAfterDelay(LoadAOA, 0.5f).Forget();
             OnAOAHidden?.Invoke();
         }
 
         private void OnAoaDisplayFailedEvent(string adUnitId, MaxSdkBase.ErrorInfo arg2, MaxSdkBase.AdInfo arg3)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
+            ReloadAfterDelay(LoadAOA).Forget();
             OnAOADisplayedFail?.Invoke(arg2.Message);
-            ActionUtility.StartActionOnMainThread(LoadAOA).Forget();
         }
 
         private void OnAoaDisplayEvent(string adUnitId, MaxSdkBase.AdInfo arg2)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
             OnAOADisplayed?.Invoke();
         }
         
         void AoaOnAdPaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
+            if (IsDisposed || adUnitId != m_Config.aoaID) return;
             OnAdsPaid?.Invoke(new AdsValue()
             {
                 adPlatform = Mediation,
@@ -391,6 +474,7 @@ namespace SDKPro.Applovin
 
         public override void LoadInterstitial()
         {
+            if (IsDisposed) return;
             if (string.IsNullOrEmpty(m_Config.interID)) return;
             Debug.Log("Applovin Load Interstitial");
             if (MaxSdk.IsInitialized())
@@ -409,16 +493,19 @@ namespace SDKPro.Applovin
 
         public override bool IsInterstitialReady()
         {
-            return MaxSdk.IsInterstitialReady(m_Config.interID);
+            return !IsDisposed && m_Initialized && !string.IsNullOrEmpty(m_Config.interID)
+                && MaxSdk.IsInterstitialReady(m_Config.interID);
         }
 
         public override void ShowInterstitial()
         {
+            if (!IsInterstitialReady()) { OnInterDisplayedFail?.Invoke("Interstitial is not ready."); return; }
             MaxSdk.ShowInterstitial(m_Config.interID);
         }
 
         public override void LoadReward()
         {
+            if (IsDisposed) return;
             if (string.IsNullOrEmpty(m_Config.rewardID)) return;
             Debug.Log("Applovin Load Reward");
             if (MaxSdk.IsInitialized())
@@ -437,11 +524,13 @@ namespace SDKPro.Applovin
 
         public override bool IsRewardReady()
         {
-            return MaxSdk.IsRewardedAdReady(m_Config.rewardID);
+            return !IsDisposed && m_Initialized && !string.IsNullOrEmpty(m_Config.rewardID)
+                && MaxSdk.IsRewardedAdReady(m_Config.rewardID);
         }
 
         public override void ShowReward()
         {
+            if (!IsRewardReady()) { OnRewardDisplayedFail?.Invoke("Rewarded ad is not ready."); return; }
             MaxSdk.ShowRewardedAd(m_Config.rewardID);
         }
         
@@ -481,6 +570,7 @@ namespace SDKPro.Applovin
 
         public override void CreateBanner()
         {
+            if (IsDisposed) return;
             if (string.IsNullOrEmpty(m_Config.bannerID)) return;
             // Banners are automatically sized to 320x50 on phones and 728x90 on tablets.
             // You may use the utility method `MaxSdkUtils.isTablet()` to help with view sizing adjustments.
@@ -528,9 +618,11 @@ namespace SDKPro.Applovin
 
         public override void CreateMrec()
         {
+            if (IsDisposed) return;
             if (string.IsNullOrEmpty(m_Config.mrecID)) return;
             
             MaxSdk.CreateMRec(m_Config.mrecID, m_MrecAdViewConfiguration);
+            m_MrecCreated = true;
             
             Debug.Log("Applovin Start Load Mrec");
         }
@@ -563,6 +655,7 @@ namespace SDKPro.Applovin
 
         public override void LoadAOA()
         {
+            if (IsDisposed) return;
             if (string.IsNullOrEmpty(m_Config.aoaID)) return;
 
             MaxSdk.LoadAppOpenAd(m_Config.aoaID);
@@ -577,7 +670,8 @@ namespace SDKPro.Applovin
 
         public override bool IsAOAReady()
         {
-            return MaxSdk.IsAppOpenAdReady(m_Config.aoaID);
+            return !IsDisposed && m_Initialized && !string.IsNullOrEmpty(m_Config.aoaID)
+                && MaxSdk.IsAppOpenAdReady(m_Config.aoaID);
         }
     }
 }

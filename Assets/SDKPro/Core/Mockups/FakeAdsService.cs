@@ -69,6 +69,7 @@ namespace SDKPro.Core.Mockups
 
         public override void LoadInterstitial()
         {
+            if (IsDisposed) return;
             OnInterLoadRequest?.Invoke();
             LoadInterstitialAsync().Forget();
         }
@@ -95,8 +96,8 @@ namespace SDKPro.Core.Mockups
             if (!_interstitialReady || _config.failFullscreenDisplay)
             {
                 _interstitialReady = false;
+                ReloadAfterDelay(LoadInterstitial).Forget();
                 OnInterDisplayedFail?.Invoke("Fake interstitial display failure");
-                LoadInterstitial();
                 return;
             }
 
@@ -107,13 +108,14 @@ namespace SDKPro.Core.Mockups
                 () => OnInterClicked?.Invoke(),
                 () =>
                 {
+                    ReloadAfterDelay(LoadInterstitial).Forget();
                     OnInterHidden?.Invoke();
-                    LoadInterstitial();
                 });
         }
 
         public override void LoadReward()
         {
+            if (IsDisposed) return;
             OnRewardLoadRequest?.Invoke();
             LoadRewardAsync().Forget();
         }
@@ -140,8 +142,8 @@ namespace SDKPro.Core.Mockups
             if (!_rewardReady || _config.failFullscreenDisplay)
             {
                 _rewardReady = false;
+                ReloadAfterDelay(LoadReward).Forget();
                 OnRewardDisplayedFail?.Invoke("Fake rewarded display failure");
-                LoadReward();
                 return;
             }
 
@@ -152,8 +154,8 @@ namespace SDKPro.Core.Mockups
                 () => OnRewardClicked?.Invoke(),
                 () =>
                 {
+                    ReloadAfterDelay(LoadReward).Forget();
                     OnRewardAdClose?.Invoke();
-                    LoadReward();
                 },
                 () => OnRewardReceive?.Invoke());
         }
@@ -171,6 +173,7 @@ namespace SDKPro.Core.Mockups
 
         public override void LoadBanner(BannerRequest request)
         {
+            if (IsDisposed) return;
             _bannerRequest = NormalizeBannerRequest(request);
             LoadBannerAsync().Forget();
         }
@@ -249,6 +252,7 @@ namespace SDKPro.Core.Mockups
 
         public override void LoadMrec()
         {
+            if (IsDisposed) return;
             LoadMrecAsync().Forget();
         }
 
@@ -299,6 +303,7 @@ namespace SDKPro.Core.Mockups
 
         public override void LoadAOA()
         {
+            if (IsDisposed) return;
             LoadAoaAsync().Forget();
         }
 
@@ -321,8 +326,8 @@ namespace SDKPro.Core.Mockups
             if (!_appOpenReady || _config.failFullscreenDisplay)
             {
                 _appOpenReady = false;
+                ReloadAfterDelay(LoadAOA).Forget();
                 OnAOADisplayedFail?.Invoke("Fake app-open display failure");
-                LoadAOA();
                 return;
             }
 
@@ -333,8 +338,8 @@ namespace SDKPro.Core.Mockups
                 () => OnAOAClicked?.Invoke(),
                 () =>
                 {
+                    ReloadAfterDelay(LoadAOA).Forget();
                     OnAOAHidden?.Invoke();
-                    LoadAOA();
                 });
         }
 
@@ -342,8 +347,10 @@ namespace SDKPro.Core.Mockups
 
         public override void Dispose()
         {
-            _overlay.Clear();
+            if (IsDisposed) return;
             base.Dispose();
+            _interstitialReady = _rewardReady = _appOpenReady = _bannerReady = _mrecReady = false;
+            if (_overlay != null) _overlay.Clear();
         }
 
         private BannerRequest NormalizeBannerRequest(BannerRequest request)
@@ -374,7 +381,7 @@ namespace SDKPro.Core.Mockups
                 return;
             }
 
-            await UniTask.WaitForSeconds(seconds, cancellationToken: token);
+await UniTask.WaitForSeconds(seconds, ignoreTimeScale: true, cancellationToken: token);
         }
 
         private void EmitPaid(AdType adType, string identifier)

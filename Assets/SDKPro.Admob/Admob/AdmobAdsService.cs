@@ -47,6 +47,8 @@ namespace SDKPro.Admob
         private AppOpenAd _appOpenAd;
 
         private bool m_IsInitialized;
+        private bool _loadingInterstitial, _loadingReward, _loadingAoa;
+        private bool _showingInterstitial, _showingReward;
         
         private bool _isMrecLoaded;
         private bool _showBannerAfterLoad;
@@ -64,6 +66,20 @@ namespace SDKPro.Admob
             AdmobConfig admobConfig)
         {
             _admobConfig = admobConfig;
+        }
+
+        public override void Dispose()
+        {
+            if (IsDisposed) return;
+            base.Dispose();
+            DestroyInterstitial();
+            DestroyRewarded();
+            DestroyBanner();
+            _mrecView?.Destroy();
+            _mrecView = null;
+            _appOpenAd?.Destroy();
+            _appOpenAd = null;
+            _isMrecLoaded = false;
         }
 
         public override void UpdateUserID(string id)
@@ -91,6 +107,8 @@ namespace SDKPro.Admob
         {
             MobileAdsEventExecutor.ExecuteInUpdate((() =>
             {
+                if (IsDisposed) return;
+                m_IsInitialized = true;
                 Debug.Log("Initialization Admob Complete");
 
                 Dictionary<string, AdapterStatus> map = initializationStatus.getAdapterStatusMap();
@@ -120,6 +138,7 @@ namespace SDKPro.Admob
 
         public override void LoadInterstitial()
         {
+            if (IsDisposed || _loadingInterstitial || _showingInterstitial || IsInterstitialReady()) return;
             if(string.IsNullOrEmpty(_admobConfig.interID)) return;
             
             var adRequest = new AdRequest();
@@ -130,8 +149,11 @@ namespace SDKPro.Admob
                 DestroyInterstitial();
             }
             
+            _loadingInterstitial = true;
             InterstitialAd.Load(id, adRequest, (InterstitialAd ad, LoadAdError error) =>
             {
+                _loadingInterstitial = false;
+                if (IsDisposed) { ad?.Destroy(); return; }
                 // If the operation failed with a reason.
                 if (error != null)
                 {
@@ -153,9 +175,8 @@ namespace SDKPro.Admob
                 Debug.Log("Interstitial ad loaded with response : " + ad.GetResponseInfo());
                 _interRetryAttempt = 0;
                 _interstitialAd = ad;
-                OnInterLoadedSuccess?.Invoke();
-
                 RegisterEventHandlersInterstitial(ad);
+                OnInterLoadedSuccess?.Invoke();
             });
             
             OnInterLoadRequest?.Invoke();
@@ -163,15 +184,18 @@ namespace SDKPro.Admob
 
         public override bool IsInterstitialReady()
         {
-            return _interstitialAd != null && _interstitialAd.CanShowAd();
+            return !IsDisposed && _interstitialAd != null && _interstitialAd.CanShowAd();
         }
 
         public override void ShowInterstitial()
         {
             if (IsInterstitialReady())
             {
-                _interstitialAd.Show();
+                _showingInterstitial = true;
+                try { _interstitialAd.Show(); }
+                catch { _showingInterstitial = false; throw; }
             }
+            else { OnInterDisplayedFail?.Invoke("Interstitial is not ready."); }
         }
         
         public void DestroyInterstitial()
@@ -215,16 +239,18 @@ namespace SDKPro.Admob
             // Raised when the ad closed full screen content.
             ad.OnAdFullScreenContentClosed += () =>
             {
+                _showingInterstitial = false;
                 Debug.Log("Interstitial ad full screen content closed.");
-                ActionUtility.StartActionDelayRealtime(LoadInterstitial, 0.5f).Forget();
+                ReloadAfterDelay(LoadInterstitial).Forget();
                 OnInterHidden?.Invoke();
             };
             // Raised when the ad failed to open full screen content.
             ad.OnAdFullScreenContentFailed += (AdError error) =>
             {
+                _showingInterstitial = false;
                 Debug.LogError("Interstitial ad failed to open full screen content with error : "
                                + error);
-                ActionUtility.StartActionDelayRealtime(LoadInterstitial, 0.5f).Forget();
+                ReloadAfterDelay(LoadInterstitial).Forget();
                 OnInterDisplayedFail?.Invoke(error.GetMessage());
             };
         }
@@ -235,6 +261,7 @@ namespace SDKPro.Admob
 
         public override void LoadReward()
         {
+            if (IsDisposed || _loadingReward || _showingReward || IsRewardReady()) return;
             if (string.IsNullOrEmpty(_admobConfig.rewardID)) return;
             
             // Clean up the old ad before loading a new one.
@@ -250,8 +277,11 @@ namespace SDKPro.Admob
             var id = _admobConfig.rewardID;
 
             // Send the request to load the ad.
+            _loadingReward = true;
             RewardedAd.Load(id, adRequest, (RewardedAd ad, LoadAdError error) =>
             {
+                _loadingReward = false;
+                if (IsDisposed) { ad?.Destroy(); return; }
                 // If the operation failed with a reason.
                 if (error != null)
                 {
@@ -275,24 +305,26 @@ namespace SDKPro.Admob
                 Debug.Log("Rewarded ad loaded with response : " + ad.GetResponseInfo());
                 _rewardRetryAttempt = 0;
                 _rewardedAd = ad;
-                OnRewardLoadedSuccess?.Invoke();
-
-                // Register to ad events to extend functionality.
+                // Wire before notifying: a subscriber may show the ad immediately.
                 RegisterEventHandlersRewarded(ad);
+                OnRewardLoadedSuccess?.Invoke();
             });
         }
 
         public override bool IsRewardReady()
         {
-            return _rewardedAd != null && _rewardedAd.CanShowAd();
+            return !IsDisposed && _rewardedAd != null && _rewardedAd.CanShowAd();
         }
 
         public override void ShowReward()
         {
-            if (_rewardedAd != null && _rewardedAd.CanShowAd())
+            if (IsRewardReady())
             {
-                _rewardedAd.Show(OnRewardReceiveCallback);
+                _showingReward = true;
+                try { _rewardedAd.Show(OnRewardReceiveCallback); }
+                catch { _showingReward = false; throw; }
             }
+            else { OnRewardDisplayedFail?.Invoke("Rewarded ad is not ready."); }
         }
 
         void OnRewardReceiveCallback(Reward reward)
@@ -338,19 +370,17 @@ namespace SDKPro.Admob
             // Raised when the ad closed full screen content.
             ad.OnAdFullScreenContentClosed += () =>
             {
+                _showingReward = false;
                 Debug.Log("Rewarded ad full screen content closed.");
+                ReloadAfterDelay(LoadReward).Forget();
                 OnRewardAdClose?.Invoke();
-
-                ActionUtility.StartActionDelayRealtime(LoadReward, 0.5f).Forget();
             };
             // Raised when the ad failed to open full screen content.
             ad.OnAdFullScreenContentFailed += (AdError error) =>
             {
+                _showingReward = false;
+                ReloadAfterDelay(LoadReward).Forget();
                 OnRewardDisplayedFail?.Invoke(error.GetMessage());
-                Debug.LogError("Rewarded ad failed to open full screen content with error : "
-                               + error);
-
-                ActionUtility.StartActionDelayRealtime(LoadReward, 0.5f).Forget();
             };
         }
 
@@ -613,12 +643,16 @@ namespace SDKPro.Admob
         
         public override void LoadAOA()
         {
+            if (IsDisposed || _loadingAoa) return;
             if(string.IsNullOrEmpty(_admobConfig.aoaID)) return;
             var adRequest = new AdRequest();
             var id = _admobConfig.aoaID;
             
+            _loadingAoa = true;
             AppOpenAd.Load(id, adRequest, (ad, error) =>
             {
+                _loadingAoa = false;
+                if (IsDisposed) { ad?.Destroy(); return; }
                 if (error != null)
                 {
                     ScheduleReloadAOA().Forget();
@@ -639,17 +673,17 @@ namespace SDKPro.Admob
 
                 // The operation completed successfully.
                 Debug.Log("App open ad loaded with response : " + ad.GetResponseInfo());
-                OnAOALoadedSuccess?.Invoke();
+                _appOpenAd?.Destroy();
                 _appOpenAd = ad;
-
                 RegisterEventHandlersAOA(ad);
+                OnAOALoadedSuccess?.Invoke();
             });
         }
 
         async UniTaskVoid ScheduleReloadAOA()
         {
-            await UniTask.WaitForSeconds(15f);
-            LoadAOA();
+            await UniTask.WaitForSeconds(15f, ignoreTimeScale: true, cancellationToken: SessionToken);
+            if (!IsDisposed) LoadAOA();
         }
 
         public override void ShowAOA()
@@ -709,8 +743,8 @@ namespace SDKPro.Admob
             {
                 Debug.LogError("App open ad failed to open full screen content with error : "
                                + error);
+                ReloadAfterDelay(LoadAOA).Forget();
                 OnAOADisplayedFail?.Invoke(error.GetMessage());
-                LoadAOA();
             };
         }
     }

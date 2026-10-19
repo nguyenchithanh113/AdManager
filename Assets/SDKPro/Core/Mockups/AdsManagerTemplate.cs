@@ -20,6 +20,10 @@ namespace SDKPro.Core.Mockups
 
         private IAdsService m_AdsService;
         private bool m_EventsRegistered;
+        private bool m_Initialized;
+        private readonly List<Action> m_UnregisterEvents = new();
+        private readonly FullscreenAdRequest m_InterRequest = new();
+        private readonly FullscreenAdRequest m_RewardRequest = new();
 
         private float m_InterCappingTime = 30f;
 
@@ -33,11 +37,6 @@ namespace SDKPro.Core.Mockups
         private string _rewardPlacement = "undefined";
         private string _reward = "undefined";
 
-        private Action _interSuccessCallback;
-        private Action _rewardSuccessCallback;
-
-        private Action _interFailCallback;
-        private Action _rewardFailCallback;
         private bool _isPause;
         private bool _blockInit = false;
         
@@ -54,6 +53,8 @@ namespace SDKPro.Core.Mockups
             GDPRProxy defaultGdprProxy,
             CancellationToken token)
         {
+            if (m_AdsEventFirebaseBuilder == null || m_AdsEventMmpBuilder == null)
+                throw new InvalidOperationException("Assign both ads event builders (dummy builders for fake ads).");
             IAdsService adsService = GetOrCreateAdsService();
             IGDPR defaultGdpr = defaultGdprProxy != null
                 ? defaultGdprProxy.Get()
@@ -63,6 +64,7 @@ namespace SDKPro.Core.Mockups
                 m_AdsServiceProxy.GetAdsLoadSetting(),
                 defaultGdpr,
                 token);
+            m_Initialized = true;
         }
 
         private IAdsService GetOrCreateAdsService()
@@ -90,42 +92,104 @@ namespace SDKPro.Core.Mockups
 
         void RegisterAdsBaseEvents(IAdsService adsService)
         {
-            adsService.OnInterDisplayed += () => OnInterDisplayed(adsService);
-            adsService.OnInterDisplayedFail += error => OnInterDisplayedFail(error, adsService);
-            adsService.OnInterHidden += () => OnInterHidden(adsService);
-            adsService.OnInterClicked += () => OnInterClicked(adsService);
-            adsService.OnInterLoadRequest += () => OnInterLoadRequest(adsService);
-            adsService.OnInterLoadedSuccess += () => OnInterLoadedSuccess(adsService);
-            adsService.OnInterLoadedFail += error => OnInterLoadedFail(error, adsService);
+            Action handler0 = () => SafeInvoke(() => OnInterDisplayed(adsService));
+            adsService.OnInterDisplayed += handler0;
+            m_UnregisterEvents.Add(() => adsService.OnInterDisplayed -= handler0);
+            Action<string> handler1 = error => SafeInvoke(() => OnInterDisplayedFail(error, adsService));
+            adsService.OnInterDisplayedFail += handler1;
+            m_UnregisterEvents.Add(() => adsService.OnInterDisplayedFail -= handler1);
+            Action handler2 = () => SafeInvoke(() => OnInterHidden(adsService));
+            adsService.OnInterHidden += handler2;
+            m_UnregisterEvents.Add(() => adsService.OnInterHidden -= handler2);
+            Action handler3 = () => SafeInvoke(() => OnInterClicked(adsService));
+            adsService.OnInterClicked += handler3;
+            m_UnregisterEvents.Add(() => adsService.OnInterClicked -= handler3);
+            Action handler4 = () => SafeInvoke(() => OnInterLoadRequest(adsService));
+            adsService.OnInterLoadRequest += handler4;
+            m_UnregisterEvents.Add(() => adsService.OnInterLoadRequest -= handler4);
+            Action handler5 = () => SafeInvoke(() => OnInterLoadedSuccess(adsService));
+            adsService.OnInterLoadedSuccess += handler5;
+            m_UnregisterEvents.Add(() => adsService.OnInterLoadedSuccess -= handler5);
+            Action<string> handler6 = error => SafeInvoke(() => OnInterLoadedFail(error, adsService));
+            adsService.OnInterLoadedFail += handler6;
+            m_UnregisterEvents.Add(() => adsService.OnInterLoadedFail -= handler6);
 
-            adsService.OnRewardDisplayed += () => OnRewardDisplayed(adsService);
-            adsService.OnRewardDisplayedFail += error => OnRewardDisplayedFail(error, adsService);
-            adsService.OnRewardReceive += () => OnRewardReceive(adsService);
-            adsService.OnRewardAdClose += () => OnRewardHidden(adsService);
-            adsService.OnRewardClicked += () => OnRewardClicked(adsService);
-            adsService.OnRewardLoadRequest += () => OnRewardLoadRequest(adsService);
-            adsService.OnRewardLoadedSuccess += () => OnRewardLoadedSuccess(adsService);
-            adsService.OnRewardLoadedFail += error => OnRewardLoadedFail(error, adsService);
+            Action handler7 = () => SafeInvoke(() => OnRewardDisplayed(adsService));
+            adsService.OnRewardDisplayed += handler7;
+            m_UnregisterEvents.Add(() => adsService.OnRewardDisplayed -= handler7);
+            Action<string> handler8 = error => SafeInvoke(() => OnRewardDisplayedFail(error, adsService));
+            adsService.OnRewardDisplayedFail += handler8;
+            m_UnregisterEvents.Add(() => adsService.OnRewardDisplayedFail -= handler8);
+            Action handler9 = () => SafeInvoke(() => OnRewardReceive(adsService));
+            adsService.OnRewardReceive += handler9;
+            m_UnregisterEvents.Add(() => adsService.OnRewardReceive -= handler9);
+            Action handler10 = () => SafeInvoke(() => OnRewardHidden(adsService));
+            adsService.OnRewardAdClose += handler10;
+            m_UnregisterEvents.Add(() => adsService.OnRewardAdClose -= handler10);
+            Action handler11 = () => SafeInvoke(() => OnRewardClicked(adsService));
+            adsService.OnRewardClicked += handler11;
+            m_UnregisterEvents.Add(() => adsService.OnRewardClicked -= handler11);
+            Action handler12 = () => SafeInvoke(() => OnRewardLoadRequest(adsService));
+            adsService.OnRewardLoadRequest += handler12;
+            m_UnregisterEvents.Add(() => adsService.OnRewardLoadRequest -= handler12);
+            Action handler13 = () => SafeInvoke(() => OnRewardLoadedSuccess(adsService));
+            adsService.OnRewardLoadedSuccess += handler13;
+            m_UnregisterEvents.Add(() => adsService.OnRewardLoadedSuccess -= handler13);
+            Action<string> handler14 = error => SafeInvoke(() => OnRewardLoadedFail(error, adsService));
+            adsService.OnRewardLoadedFail += handler14;
+            m_UnregisterEvents.Add(() => adsService.OnRewardLoadedFail -= handler14);
 
-            adsService.OnBannerDisplayed += collapsible => OnBannerDisplayed(collapsible, adsService);
-            adsService.OnBannerHidden += collapsible => OnBannerHidden(collapsible, adsService);
-            adsService.OnBannerClicked += collapsible => OnBannerClicked(collapsible, adsService);
-            adsService.OnBannerLoadedFail += (collapsible, error) => OnBannerLoadedFail(error, collapsible, adsService);
-            adsService.OnBannerLoadedSuccess += collapsible => OnBannerLoadedSuccess(collapsible, adsService);
+            Action<bool> handler15 = collapsible => SafeInvoke(() => OnBannerDisplayed(collapsible, adsService));
+            adsService.OnBannerDisplayed += handler15;
+            m_UnregisterEvents.Add(() => adsService.OnBannerDisplayed -= handler15);
+            Action<bool> handler16 = collapsible => SafeInvoke(() => OnBannerHidden(collapsible, adsService));
+            adsService.OnBannerHidden += handler16;
+            m_UnregisterEvents.Add(() => adsService.OnBannerHidden -= handler16);
+            Action<bool> handler17 = collapsible => SafeInvoke(() => OnBannerClicked(collapsible, adsService));
+            adsService.OnBannerClicked += handler17;
+            m_UnregisterEvents.Add(() => adsService.OnBannerClicked -= handler17);
+            Action<bool, string> handler18 = (collapsible, error) => SafeInvoke(() => OnBannerLoadedFail(error, collapsible, adsService));
+            adsService.OnBannerLoadedFail += handler18;
+            m_UnregisterEvents.Add(() => adsService.OnBannerLoadedFail -= handler18);
+            Action<bool> handler19 = collapsible => SafeInvoke(() => OnBannerLoadedSuccess(collapsible, adsService));
+            adsService.OnBannerLoadedSuccess += handler19;
+            m_UnregisterEvents.Add(() => adsService.OnBannerLoadedSuccess -= handler19);
 
-            adsService.OnAOADisplayed += () => OnAOADisplayed(adsService);
-            adsService.OnAOADisplayedFail += error => OnAOADisplayedFail(error, adsService);
-            adsService.OnAOAHidden += () => OnAOAHidden(adsService);
-            adsService.OnAOAClicked += () => OnAOAClicked(adsService);
-            adsService.OnAOALoadedSuccess += () => OnAOALoadedSuccess(adsService);
-            adsService.OnAOALoadedFail += error => OnAOALoadedFail(error, adsService);
+            Action handler20 = () => SafeInvoke(() => OnAOADisplayed(adsService));
+            adsService.OnAOADisplayed += handler20;
+            m_UnregisterEvents.Add(() => adsService.OnAOADisplayed -= handler20);
+            Action<string> handler21 = error => SafeInvoke(() => OnAOADisplayedFail(error, adsService));
+            adsService.OnAOADisplayedFail += handler21;
+            m_UnregisterEvents.Add(() => adsService.OnAOADisplayedFail -= handler21);
+            Action handler22 = () => SafeInvoke(() => OnAOAHidden(adsService));
+            adsService.OnAOAHidden += handler22;
+            m_UnregisterEvents.Add(() => adsService.OnAOAHidden -= handler22);
+            Action handler23 = () => SafeInvoke(() => OnAOAClicked(adsService));
+            adsService.OnAOAClicked += handler23;
+            m_UnregisterEvents.Add(() => adsService.OnAOAClicked -= handler23);
+            Action handler24 = () => SafeInvoke(() => OnAOALoadedSuccess(adsService));
+            adsService.OnAOALoadedSuccess += handler24;
+            m_UnregisterEvents.Add(() => adsService.OnAOALoadedSuccess -= handler24);
+            Action<string> handler25 = error => SafeInvoke(() => OnAOALoadedFail(error, adsService));
+            adsService.OnAOALoadedFail += handler25;
+            m_UnregisterEvents.Add(() => adsService.OnAOALoadedFail -= handler25);
 
-            adsService.OnMrecDisplayed += () => OnMrecDisplayed(adsService);
-            adsService.OnMrecClicked += () => OnMrecClicked(adsService);
-            adsService.OnMrecLoadedFail += error => OnMrecLoadedFail(error, adsService);
-            adsService.OnMrecLoadedSuccess += () => OnMrecLoadedSuccess(adsService);
+            Action handler26 = () => SafeInvoke(() => OnMrecDisplayed(adsService));
+            adsService.OnMrecDisplayed += handler26;
+            m_UnregisterEvents.Add(() => adsService.OnMrecDisplayed -= handler26);
+            Action handler27 = () => SafeInvoke(() => OnMrecClicked(adsService));
+            adsService.OnMrecClicked += handler27;
+            m_UnregisterEvents.Add(() => adsService.OnMrecClicked -= handler27);
+            Action<string> handler28 = error => SafeInvoke(() => OnMrecLoadedFail(error, adsService));
+            adsService.OnMrecLoadedFail += handler28;
+            m_UnregisterEvents.Add(() => adsService.OnMrecLoadedFail -= handler28);
+            Action handler29 = () => SafeInvoke(() => OnMrecLoadedSuccess(adsService));
+            adsService.OnMrecLoadedSuccess += handler29;
+            m_UnregisterEvents.Add(() => adsService.OnMrecLoadedSuccess -= handler29);
 
-            adsService.OnAdsPaid += value => OnAdPaid(value);
+            Action<AdsValue> handler30 = value => SafeInvoke(() => OnAdPaid(value));
+            adsService.OnAdsPaid += handler30;
+            m_UnregisterEvents.Add(() => adsService.OnAdsPaid -= handler30);
         }
 
         private void Update()
@@ -151,99 +215,115 @@ namespace SDKPro.Core.Mockups
             return (_timer - _lastTimeShowInterAd) >= cappingTime;
         }
 
+        private static void SafeInvoke(Action action)
+        {
+            try { action?.Invoke(); }
+            catch (Exception exception) { Debug.LogException(exception); }
+        }
+
+        protected override void OnDestroy()
+        {
+            foreach (var unregister in m_UnregisterEvents) unregister();
+            m_UnregisterEvents.Clear();
+            m_Initialized = false;
+            m_InterRequest.Clear();
+            m_RewardRequest.Clear();
+            base.OnDestroy();
+        }
+
         public bool ShowInterstitial(Action successCallback, Action failCallback, string placement,
             bool ignoreCapping = false)
         {
-            _interSuccessCallback = successCallback;
-            _interFailCallback = failCallback;
-            _interPlacement = placement;
-
+            if (!m_Initialized || m_InterRequest.IsActive || m_RewardRequest.IsActive)
+            {
+                SafeInvoke(failCallback);
+                return false;
+            }
 #if NO_ADS
-            _interSuccessCallback?.Invoke();
+            SafeInvoke(successCallback);
             return false;
 #endif
-            
-            foreach (var interShowRule in InterShowRules)
+            foreach (var rule in InterShowRules)
             {
-                if (interShowRule() == false)
+                if (rule != null && !rule())
                 {
-                    _interSuccessCallback?.Invoke();
+                    SafeInvoke(successCallback);
                     return false;
                 }
             }
-
             if (!CanShowFullScreenAds())
             {
-                _interSuccessCallback?.Invoke();
+                SafeInvoke(successCallback);
                 return false;
             }
-
-            OnInterCallShow(m_AdsService);
-
+            _interPlacement = placement;
+            SafeInvoke(() => OnInterCallShow(m_AdsService));
             if (!IsInterstitialPassCapping() && !ignoreCapping)
             {
-                _interSuccessCallback?.Invoke();
-                OnInterCallShowFailCapping(m_AdsService);
+                SafeInvoke(() => OnInterCallShowFailCapping(m_AdsService));
+                SafeInvoke(successCallback);
                 return false;
             }
-
-            OnInterCallShowPassCapping(m_AdsService);
-
-            if (m_AdsService.IsInterstitialReady())
+            SafeInvoke(() => OnInterCallShowPassCapping(m_AdsService));
+            if (!m_AdsService.IsInterstitialReady())
             {
-                OnInterCallShowAdsReady(m_AdsService);
-
-                _lastTimeShowFullScreenAd = _timer;
-                _lastTimeShowInterAd = _timer;
-                m_AdsService.ShowInterstitial();
-                return true;
-            }
-            else
-            {
-                OnInterCallShowAdsNotReady(m_AdsService);
+                SafeInvoke(() => OnInterCallShowAdsNotReady(m_AdsService));
                 m_AdsService.ScheduleReloadInterstitial(gameObject.GetCancellationTokenOnDestroy()).Forget();
-                _interSuccessCallback?.Invoke();
+                SafeInvoke(successCallback); // Preserve continue-without-interstitial behavior.
                 return false;
             }
+            m_InterRequest.TryBegin(successCallback, failCallback);
+            _lastTimeShowFullScreenAd = _lastTimeShowInterAd = _timer;
+            SafeInvoke(() => OnInterCallShowAdsReady(m_AdsService));
+            try { m_AdsService.ShowInterstitial(); }
+            catch (Exception exception)
+            {
+                Debug.LogException(exception);
+                SafeInvoke(() => m_InterRequest.Complete(false));
+                m_AdsService.ScheduleReloadInterstitial(gameObject.GetCancellationTokenOnDestroy()).Forget();
+                return false;
+            }
+            return true;
         }
 
         public void ShowReward(Action successCallback, Action failCallback, string placement, string reward)
         {
-            _rewardPlacement = placement;
-            _reward = reward;
-
-            if (!CanShowFullScreenAds())
+            if (!m_Initialized || m_InterRequest.IsActive || m_RewardRequest.IsActive || !CanShowFullScreenAds())
             {
+                SafeInvoke(failCallback);
                 return;
             }
-
-            OnRewardCallShow(m_AdsService);
-
-            if (m_AdsService.IsRewardReady())
+            _rewardPlacement = placement;
+            _reward = reward;
+            SafeInvoke(() => OnRewardCallShow(m_AdsService));
+            if (!m_AdsService.IsRewardReady())
             {
-                _rewardSuccessCallback = successCallback;
-                _rewardFailCallback = failCallback;
-                _rewardPlacement = placement;
-
-                _lastTimeShowFullScreenAd = _timer;
-                OnRewardCallShowAdsReady(m_AdsService);
-                m_AdsService.ShowReward();
+                SafeInvoke(() => OnRewardCallShowAdsNotReady(m_AdsService));
+                m_AdsService.ScheduleReloadReward(gameObject.GetCancellationTokenOnDestroy()).Forget();
+                SafeInvoke(failCallback);
+                return;
             }
-            else
+            m_RewardRequest.TryBegin(successCallback, failCallback);
+            _lastTimeShowFullScreenAd = _timer;
+            SafeInvoke(() => OnRewardCallShowAdsReady(m_AdsService));
+            try { m_AdsService.ShowReward(); }
+            catch (Exception exception)
             {
-                OnRewardCallShowAdsNotReady(m_AdsService);
+                Debug.LogException(exception);
+                SafeInvoke(() => m_RewardRequest.Complete(false));
+                m_AdsService.ScheduleReloadReward(gameObject.GetCancellationTokenOnDestroy()).Forget();
             }
         }
 
         public void ShowBanner()
         {
-            m_AdsService.ShowBanner();
+            if (m_Initialized) m_AdsService.ShowBanner();
         }
 
         public void ShowCollapsibleBanner(
             CollapsibleBannerPlacement placement = CollapsibleBannerPlacement.Bottom)
         {
-            m_AdsService.ShowBanner(BannerRequest.Collapsible(placement));
+            if (m_Initialized) m_AdsService.ShowBanner(BannerRequest.Collapsible(placement));
         }
 
         public bool SupportsAdsCapability(AdsServiceCapabilities capability)
@@ -253,7 +333,7 @@ namespace SDKPro.Core.Mockups
 
         public void HideBanner()
         {
-            m_AdsService.HideBanner();
+            m_AdsService?.HideBanner();
         }
 
         #region Event Handler API
@@ -409,6 +489,7 @@ namespace SDKPro.Core.Mockups
 
         void OnInterDisplayedFail(string error, IAdsService adsService)
         {
+            SafeInvoke(() => m_InterRequest.Complete(false));
             string sourceId = "InterDisplayedFail";
             HandleLogIncrementalErrorEvent(sourceId, _interPlacement, error, adsService,
                 m_AdsEventFirebaseBuilder.OnInterDisplayedFailed, m_AdsEventMmpBuilder.OnInterDisplayedFailed);
@@ -416,6 +497,8 @@ namespace SDKPro.Core.Mockups
 
         void OnInterHidden(IAdsService adsService)
         {
+            _lastTimeShowFullScreenAd = _timer;
+            SafeInvoke(() => m_InterRequest.Complete(true));
             string sourceId = "InterHidden";
             HandleLogIncrementalInterEvent(sourceId, adsService, m_AdsEventFirebaseBuilder.OnInterHidden, m_AdsEventMmpBuilder.OnInterHidden);
         }
@@ -453,11 +536,7 @@ namespace SDKPro.Core.Mockups
 
         void OnRewardDisplayedFail(string error, IAdsService adsService)
         {
-            ActionUtility.StartActionOnMainThread((() =>
-            {
-                _rewardSuccessCallback?.Invoke();
-                _rewardSuccessCallback = null;
-            })).Forget();
+            SafeInvoke(() => m_RewardRequest.Complete(false));
 
             string sourceId = "RewardDisplayedFail";
             HandleLogIncrementalErrorEvent(sourceId, _rewardPlacement, error, adsService,
@@ -466,11 +545,7 @@ namespace SDKPro.Core.Mockups
 
         void OnRewardReceive(IAdsService adsService)
         {
-            ActionUtility.StartActionOnMainThread((() =>
-            {
-                _rewardSuccessCallback?.Invoke();
-                _rewardSuccessCallback = null;
-            })).Forget();
+            SafeInvoke(m_RewardRequest.GrantReward);
 
             string sourceId = "RewardReceive";
             HandleLogIncrementalRewardEvent(sourceId, adsService, m_AdsEventFirebaseBuilder.OnRewardReceive, m_AdsEventMmpBuilder.OnRewardReceive);
@@ -478,6 +553,8 @@ namespace SDKPro.Core.Mockups
 
         void OnRewardHidden(IAdsService adsService)
         {
+            _lastTimeShowFullScreenAd = _timer;
+            SafeInvoke(() => m_RewardRequest.Complete(false));
             string sourceId = "RewardHidden";
             HandleLogIncrementalRewardEvent(sourceId, adsService, m_AdsEventFirebaseBuilder.OnRewardHidden, m_AdsEventMmpBuilder.OnRewardHidden);
         }
