@@ -18,6 +18,17 @@ namespace SDKPro.Core.Mmp
 
         public bool IsInitialized { get; private set; }
 
+        public void OnPreShowGDPR() => GetService().OnPreShowGDPR();
+
+        private IMmpService GetService()
+        {
+            if (m_ServiceProxy == null)
+                throw new InvalidOperationException("MmpManager requires an MmpServiceProxy.");
+
+            return m_ServiceProxy.Get() ??
+                throw new InvalidOperationException("MmpManager service proxy returned null.");
+        }
+
         public async UniTask Init(CancellationToken token)
         {
             if (IsInitialized)
@@ -34,22 +45,10 @@ namespace SDKPro.Core.Mmp
                 }
             }
 
-            if (m_ServiceProxy == null)
-            {
-                throw new InvalidOperationException(
-                    "MmpManager requires an MmpServiceProxy.");
-            }
-
             m_IsInitializing = true;
             try
             {
-                m_Service = m_ServiceProxy.Get();
-                if (m_Service == null)
-                {
-                    throw new InvalidOperationException(
-                        "MmpManager service proxy returned null.");
-                }
-
+                m_Service = GetService();
                 await m_Service.Init();
                 IsInitialized = true;
                 FlushPendingOperations();

@@ -27,14 +27,22 @@ namespace SDKPro.Appsflyer
         public bool initPurchaseConnector = true;
         public bool fireCustomAdRevEvent = false;
 
+        private bool m_TcfConfigured;
+
+        public void OnPreShowGDPR()
+        {
+            if (m_TcfConfigured) return;
+
+            // setIsDebug creates the native bridge that enableTCFDataCollection requires.
+            AppsFlyer.setIsDebug(isDebug);
+            AppsFlyer.enableTCFDataCollection(true);
+            m_TcfConfigured = true;
+        }
+
         public async UniTask Init()
         {
-            //Note: Must be call after GDPR, user is ensured to agree, otherwise he can't play
-            //or at least most logic goes this way.
-            
-            // These fields are set from the editor so do not modify!
-            //******************************//
-            AppsFlyer.setIsDebug(isDebug);
+            // Preserve TCF setup for integrations that call Init directly.
+            OnPreShowGDPR();
 #if UNITY_WSA_10_0 && !UNITY_EDITOR
         AppsFlyer.initSDK(devKey, UWPAppID, getConversionData ? this : null);
 #elif UNITY_STANDALONE_OSX && !UNITY_EDITOR
@@ -42,7 +50,6 @@ namespace SDKPro.Appsflyer
 #else
             AppsFlyer.initSDK(devKey, appID, getConversionData ? this : null);
 #endif
-            AppsFlyer.enableTCFDataCollection(true);
             //******************************/
 
             if (initPurchaseConnector)

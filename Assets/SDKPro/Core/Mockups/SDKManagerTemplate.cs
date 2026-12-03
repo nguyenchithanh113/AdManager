@@ -60,6 +60,7 @@ namespace SDKPro.Core.Mockups
 
             // Integrated providers run GDPR inside ads initialization.
             // Other providers await the default Google GDPR flow first.
+            MmpManager.Instance.OnPreShowGDPR();
             await adsManager.Init(
                 m_DefaultGoogleMobileAdsGdprProxy,
                 token);

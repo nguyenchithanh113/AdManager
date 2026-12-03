@@ -7,6 +7,8 @@ namespace SDKPro.Core.Mockups
 {
     public class DummyMmp : IMmpService
     {
+        public void OnPreShowGDPR() { }
+
         public async UniTask Init()
         {
             
